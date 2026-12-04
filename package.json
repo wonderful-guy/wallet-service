@@ -1,0 +1,58 @@
+{
+  "name": "wallet-service",
+  "version": "0.1.0",
+  "description": "Multi-currency wallet backend on a double-entry Postgres ledger: top-ups, P2P transfers, card-style holds, withdrawals, limits and idempotent APIs, with a React UI.",
+  "keywords": [
+    "wallet",
+    "ledger",
+    "double-entry",
+    "postgres",
+    "payments",
+    "fintech",
+    "idempotency",
+    "holds",
+    "typescript"
+  ],
+  "license": "MIT",
+  "author": "Roman Baranov",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wonderful-guy/wallet-service.git"
+  },
+  "homepage": "https://github.com/wonderful-guy/wallet-service#readme",
+  "bugs": {
+    "url": "https://github.com/wonderful-guy/wallet-service/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "npm run build:web && npm run build:server",
+    "build:web": "vite build --config src/web/vite.config.ts",
+    "build:server": "tsup src/server/main.ts src/server/cli.ts --format esm --platform node --target node22 --out-dir dist/server --clean --silent",
+    "start": "npm run build && node dist/server/main.js",
+    "dev": "vite --config src/web/vite.config.ts",
+    "db:setup": "npm run build:server && node dist/server/cli.js setup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run test/unit"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsup": "^9.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}
