@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, newKey } from './api';
+import { toast } from './ui';
 
 /** Loads data and reloads when deps change or reload() is called. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
@@ -15,7 +16,11 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
       live = false;
     };
   }, [...deps, tick]);
-  return { data, error, reload: useCallback(() => setTick((t) => t + 1), []) };
+  const reload = useCallback(() => {
+    setError(null);
+    setTick((t) => t + 1);
+  }, []);
+  return { data, error, loading: data === null && error === null, reload };
 }
 
 /**
@@ -35,6 +40,7 @@ export function useSubmit() {
       const text = await run(key.current);
       key.current = newKey();
       setMessage({ kind: 'ok', text });
+      toast('ok', text);
       return true;
     } catch (err) {
       if (err instanceof ApiFailure) key.current = newKey();

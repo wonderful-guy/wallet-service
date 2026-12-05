@@ -4,7 +4,7 @@
 
 A multi-currency wallet backend on a double-entry Postgres ledger, with a small React UI and an OpenAPI spec.
 
-![Wallet screen with balances, top-up form and a statement with running balance](docs/wallet.png)
+![Screenshot](docs/screenshot.png)
 
 Most wallet prototypes keep a `balance` column and run `UPDATE ... SET balance = balance - $1`. That breaks as soon as a request is retried, two payments race, or someone asks why a balance is what it is. Here every money movement is a balanced ledger transaction, and the rules that keep money safe live inside Postgres, so a bug in the API or a hand-written SQL statement cannot overdraw a wallet or unbalance the books.
 

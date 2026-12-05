@@ -1,28 +1,33 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { useLoad, useSubmit } from '../hooks';
+import { useFresh } from '../motion';
 import { CURRENCIES, formatMoney, parseMajor, type Currency } from '../money';
 import type { Hold } from '../types';
-import { Card, Empty, Money, Notice, Status, When } from '../ui';
+import { Button, Card, ConfirmDialog, Empty, Field, Icon, LoadError, Money, Notice, SkeletonRows, Status, When } from '../ui';
 import { Balances } from './Wallet';
 
-function HoldRow({ hold, onChange }: { hold: Hold; onChange: () => void }) {
+function HoldRow({ hold, fresh, onChange }: { hold: Hold; fresh: boolean; onChange: () => void }) {
   const [amount, setAmount] = useState((hold.amount / 100).toFixed(2));
+  const [confirming, setConfirming] = useState(false);
   const { submit, busy, message } = useSubmit();
   const remaining = hold.amount - hold.captured_amount - hold.released_amount;
   return (
-    <li className="hold">
+    <li className={fresh ? 'hold fresh' : 'hold'}>
       <div className="hold-main">
-        <div>
-          <strong>{hold.merchant}</strong> <Status value={hold.status} />
-          <div className="muted small">
-            Authorized {formatMoney(hold.amount, hold.currency)}
-            {hold.captured_amount > 0 && ` · captured ${formatMoney(hold.captured_amount, hold.currency)}`}
-            {hold.released_amount > 0 && ` · released ${formatMoney(hold.released_amount, hold.currency)}`}
-            {hold.status === 'authorized' && <> · expires <When iso={hold.expires_at} /></>}
+        <div className="row-main">
+          <span className="row-icon" aria-hidden><Icon name="lock" /></span>
+          <div>
+            <div className="row-title">{hold.merchant} <Status value={hold.status} /></div>
+            <div className="muted small">
+              Authorized {formatMoney(hold.amount, hold.currency)}
+              {hold.captured_amount > 0 && ` · captured ${formatMoney(hold.captured_amount, hold.currency)}`}
+              {hold.released_amount > 0 && ` · released ${formatMoney(hold.released_amount, hold.currency)}`}
+              {hold.status === 'authorized' && <> · expires <When iso={hold.expires_at} /></>}
+            </div>
           </div>
         </div>
-        <Money amount={remaining} currency={hold.currency} />
+        <span className="row-amount"><Money amount={remaining} currency={hold.currency} /></span>
       </div>
       {hold.status === 'authorized' && (
         <form
@@ -40,24 +45,28 @@ function HoldRow({ hold, onChange }: { hold: Hold; onChange: () => void }) {
         >
           <label className="sr-only" htmlFor={`cap-${hold.id}`}>Capture amount</label>
           <input id={`cap-${hold.id}`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <button disabled={busy}>Capture</button>
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            onClick={() =>
-              void submit(async (key) => {
-                await api('POST', `/v1/holds/${hold.id}/release`, { key });
-                onChange();
-                return 'Released';
-              })
-            }
-          >
-            Release
-          </button>
+          <Button variant="primary" loading={busy}>Capture</Button>
+          <Button type="button" disabled={busy} onClick={() => setConfirming(true)}>Release</Button>
         </form>
       )}
       <Notice message={message} />
+      <ConfirmDialog
+        open={confirming}
+        title="Release this hold?"
+        confirmLabel="Release"
+        danger
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void submit(async (key) => {
+            await api('POST', `/v1/holds/${hold.id}/release`, { key });
+            onChange();
+            return 'Released';
+          });
+        }}
+      >
+        <p>{formatMoney(remaining, hold.currency)} held for {hold.merchant} goes back to the available balance. The merchant can no longer capture it.</p>
+      </ConfirmDialog>
     </li>
   );
 }
@@ -69,13 +78,13 @@ export function HoldsPage({ version, onChange }: { version: number; onChange: ()
   const [minutes, setMinutes] = useState('60');
   const { submit, busy, message } = useSubmit();
   const holds = useLoad(() => api<{ data: Hold[] }>('GET', '/v1/holds?limit=30').then((r) => r.data), [version]);
+  const fresh = useFresh(holds.data ? holds.data.map((h) => h.id) : null);
 
   return (
     <>
       <Balances version={version} />
-      <div className="grid">
-        <Card title="Authorize a hold">
-          <p className="muted small">Works like a card authorization at a hotel or gas pump. Funds leave your available balance now and settle later.</p>
+      <div className="grid stagger">
+        <Card title="Authorize a hold" lead="Works like a card authorization at a hotel or gas pump. Funds leave your available balance now and settle later.">
           <form
             className="form"
             onSubmit={(e) => {
@@ -91,21 +100,33 @@ export function HoldsPage({ version, onChange }: { version: number; onChange: ()
               });
             }}
           >
-            <label>Merchant<input value={merchant} onChange={(e) => setMerchant(e.target.value)} required maxLength={80} /></label>
-            <label>Currency
-              <select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
-                {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-              </select>
-            </label>
-            <label>Amount<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
-            <label>Expires in (minutes)<input inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
-            <button className="primary" disabled={busy}>{busy ? 'Authorizing...' : 'Authorize'}</button>
+            <Field label="Merchant" htmlFor="hold-merchant">
+              <input id="hold-merchant" value={merchant} onChange={(e) => setMerchant(e.target.value)} required maxLength={80} />
+            </Field>
+            <div className="form-row">
+              <Field label="Amount" htmlFor="hold-amount">
+                <input id="hold-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              </Field>
+              <Field label="Currency" htmlFor="hold-currency">
+                <select id="hold-currency" value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
+                  {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </Field>
+            </div>
+            <Field label="Expires in (minutes)" htmlFor="hold-minutes" help="The hold is released by itself after this time.">
+              <input id="hold-minutes" inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} required />
+            </Field>
+            <Button variant="primary" size="lg" block loading={busy}>Authorize</Button>
           </form>
           <Notice message={message} />
         </Card>
         <Card title="Your holds">
-          {holds.data?.length ? (
-            <ul className="rows holds">{holds.data.map((h) => <HoldRow key={h.id} hold={h} onChange={onChange} />)}</ul>
+          {holds.error && !holds.data ? (
+            <LoadError error={holds.error} onRetry={holds.reload} />
+          ) : !holds.data ? (
+            <SkeletonRows />
+          ) : holds.data.length ? (
+            <ul className="rows holds stagger">{holds.data.map((h) => <HoldRow key={h.id} hold={h} fresh={fresh.has(h.id)} onChange={onChange} />)}</ul>
           ) : (
             <Empty>No holds yet.</Empty>
           )}
